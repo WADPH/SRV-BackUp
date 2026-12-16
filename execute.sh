@@ -197,6 +197,7 @@ source "$ENV_FILE"
 : "${RCLONE_ENABLED:=false}"
 : "${RCLONE_BIN:=$(command -v rclone || echo /usr/bin/rclone)}"
 : "${RCLONE_MODE:=sync}"
+: "${RCLONE_STATS_INTERVAL:=5m}"
 : "${BACKUPTRACE_ENABLED:=false}"
 : "${BACKUPTRACE_LOCAL_JOB:=${BACKUPTRACE_ARCHIVE_JOB:-local-archive}}"
 : "${BACKUPTRACE_SYNC_JOB:=offsite-sync}"
@@ -626,8 +627,16 @@ else
     SYNC_START=$(date +%s)
     RCLONE_LOG=$(mktemp); TMP_PATHS+=("$RCLONE_LOG")
 
-    if "$RCLONE_BIN" "$RCLONE_MODE" "$RCLONE_SRC" "$RCLONE_DST" \
-        "${RCLONE_FLAGS[@]}" > "$RCLONE_LOG" 2>&1; then
+    # rclone output goes straight to the log (and to a file for the error
+    # report). A one-line progress summary every RCLONE_STATS_INTERVAL shows
+    # that a long upload (e.g. the first one, many small files) is still moving.
+    set +e
+    "$RCLONE_BIN" "$RCLONE_MODE" "$RCLONE_SRC" "$RCLONE_DST" \
+        --stats "$RCLONE_STATS_INTERVAL" --stats-one-line --stats-log-level NOTICE \
+        "${RCLONE_FLAGS[@]}" 2>&1 | tee "$RCLONE_LOG"
+    RCLONE_RC=${PIPESTATUS[0]}
+    set -e
+    if [ "$RCLONE_RC" -eq 0 ]; then
         SYNC_STATUS="success"
     else
         SYNC_STATUS="failed"
@@ -642,8 +651,7 @@ else
             "$SYNC_EXTRA}"
     else
         EXIT_CODE=1
-        err "rclone $RCLONE_MODE FAILED, last lines of its output:"
-        tail -n 20 "$RCLONE_LOG" >&2
+        err "rclone $RCLONE_MODE FAILED (exit $RCLONE_RC), see its output above"
         RCLONE_ERROR=$(json_escape "$(tail -c 500 "$RCLONE_LOG")")
         report_backuptrace "$BACKUPTRACE_SYNC_JOB" "failed" "$LOCAL_FILE_NAME" "$LOCAL_SIZE" "$SYNC_DURATION" \
             "$SYNC_EXTRA, \"error\": \"$RCLONE_ERROR\"}"
