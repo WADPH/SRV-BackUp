@@ -1,0 +1,4 @@
+# Per-server settings (secrets, paths) -- never commit
+.env
+*.env
+!.env.example
