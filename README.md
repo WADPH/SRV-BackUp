@@ -15,7 +15,7 @@ The script holds no server-specific values. Every setting lives in an env file n
 ## Install on a server
 
 ```bash
-git clone <repo-url> /opt/srv-backup
+git clone https://github.com/WADPH/SRV-BackUp /opt/srv-backup
 cd /opt/srv-backup
 cp .env.example .env
 chmod 600 .env          # it holds the BackUpTrace API key
